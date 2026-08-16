@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { X, Download, Share2, Loader2 } from 'lucide-react';
+import { X, Download, Share2, Loader2, Zap } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { KattaPost } from '@/lib/kattaService';
 import { cn } from '@/lib/utils';
@@ -242,8 +242,8 @@ const NewspaperExportModal = ({ post, onClose }: Props) => {
           disabled={isExporting}
           className="w-full flex justify-center items-center gap-2 btn-comic btn-comic-yellow text-2xl py-4 uppercase"
         >
-          {isExporting ? <Loader2 className="animate-spin h-6 w-6" /> : <Share2 className="h-6 w-6" />}
-          {isExporting ? 'printing...' : 'share to story'}
+          {isExporting ? <Loader2 className="animate-spin h-6 w-6" /> : <Zap className="h-6 w-6 text-black fill-black" />}
+          {isExporting ? 'printing...' : 'trix it to story!'}
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Share2, Flag, Flame, Skull } from 'lucide-react';
+import { Share2, Flag, Flame, Skull, Zap } from 'lucide-react';
 import { KattaPost as KattaPostType, voteKattaPost, reportKattaPost } from '@/lib/kattaService';
 import { toggleFollow, isFollowing, getCurrentUser } from '@/lib/authService';
 import NewspaperExportModal from './NewspaperExportModal';
@@ -144,7 +144,7 @@ const KattaPost = ({ post, onUpdate, isTrending }: Props) => {
             onClick={() => setShowExport(true)}
             className="flex items-center gap-1.5 px-3 py-1 border-2 border-black font-bold uppercase bg-yellow-400 hover:bg-yellow-500 transition-colors"
           >
-            <Share2 className="h-4 w-4" /> <span className="pt-0.5 hidden sm:inline-block">front page</span>
+            <Zap className="h-4 w-4 text-black fill-black" /> <span className="pt-0.5 hidden sm:inline-block">trix it!</span>
           </button>
         </div>
       </div>
