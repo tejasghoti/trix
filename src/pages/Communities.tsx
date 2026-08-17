@@ -13,22 +13,37 @@ const Communities = () => {
   const [desc, setDesc] = useState('');
   const user = getCurrentUser();
 
+  const refreshCommunities = async () => {
+    const list = await getCommunities();
+    setCommunities(list);
+  };
+
   useEffect(() => {
-    seedInitialCommunities();
-    setCommunities(getCommunities());
+    seedInitialCommunities().then(() => refreshCommunities());
   }, []);
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
-    if (!name.trim() || !desc.trim()) return;
+    if (!user) {
+      toast.error('Auth Required', { description: 'Jack in to create a squad.' });
+      return;
+    }
     
-    saveCommunity(name, desc, user.handle);
-    setCommunities(getCommunities());
-    setShowCreate(false);
-    setName('');
-    setDesc('');
-    toast.success('Community Created!');
+    if (name.length < 3) {
+      toast.error('Too Short', { description: 'Squad name must be at least 3 letters.' });
+      return;
+    }
+
+    const created = await saveCommunity(name, desc, user.handle);
+    if (created) {
+      toast.success('Squad Created!', { description: `c/${created.id} is now live.` });
+      setName('');
+      setDesc('');
+      setShowCreate(false);
+      await refreshCommunities();
+    } else {
+      toast.error('Error', { description: 'Failed to create squad' });
+    }
   };
 
   return (

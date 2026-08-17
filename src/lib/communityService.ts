@@ -1,4 +1,4 @@
-import { KattaPost } from './kattaService';
+import { supabase } from './supabaseClient';
 
 export interface Community {
   id: string; // e.g. 'PuneTech'
@@ -9,32 +9,51 @@ export interface Community {
   creatorHandle: string;
 }
 
-const STORAGE_KEY = 'trix_communities';
+const mapCommunity = (row: any): Community => ({
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  memberCount: row.member_count,
+  bannerColor: row.banner_color,
+  creatorHandle: row.creator_handle
+});
 
-export const getCommunities = (): Community[] => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) return [];
-  return JSON.parse(data);
-};
+export const getCommunities = async (): Promise<Community[]> => {
+  const { data, error } = await supabase
+    .from('communities')
+    .select('*')
+    .order('created_at', { ascending: false });
 
-export const saveCommunity = (name: string, description: string, creatorHandle: string): Community => {
-  const comms = getCommunities();
-  const newComm: Community = {
-    id: name.replace(/\s+/g, '').toLowerCase(),
-    name,
-    description,
-    memberCount: 1, // creator
-    bannerColor: ['bg-red-500', 'bg-blue-500', 'bg-yellow-400', 'bg-purple-500', 'bg-orange-500'][Math.floor(Math.random() * 5)],
-    creatorHandle
-  };
-  comms.push(newComm);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(comms));
-  return newComm;
-};
-
-export const seedInitialCommunities = () => {
-  if (getCommunities().length === 0) {
-    saveCommunity('PuneTech', 'All things dev in Pune', '@admin');
-    saveCommunity('FCRoadFoodies', 'Street food reviews and recommendations', '@admin');
+  if (error) {
+    console.error('Error fetching communities:', error);
+    return [];
   }
+  return data.map(mapCommunity);
 };
+
+export const saveCommunity = async (name: string, description: string, creatorHandle: string): Promise<Community | null> => {
+  const id = name.replace(/\s+/g, '').toLowerCase();
+  const bannerColor = ['bg-red-500', 'bg-blue-500', 'bg-yellow-400', 'bg-purple-500', 'bg-orange-500'][Math.floor(Math.random() * 5)];
+  
+  const { data, error } = await supabase
+    .from('communities')
+    .insert([{
+      id,
+      name,
+      description,
+      member_count: 1,
+      banner_color: bannerColor,
+      creator_handle: creatorHandle
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Error saving community:', error);
+    return null;
+  }
+  
+  return mapCommunity(data);
+};
+
+export const seedInitialCommunities = async () => {};

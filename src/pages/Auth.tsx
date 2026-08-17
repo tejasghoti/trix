@@ -9,12 +9,20 @@ const Auth = () => {
   const [isLogin, setIsLogin] = useState(true);
   const navigate = useNavigate();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate login/signup by generating a mock session
-    const user = loginMockUser();
-    toast.success('Welcome to the TRIX-Verse', { description: `You are now known as ${user.handle}` });
-    navigate('/katta');
+    setIsLoading(true);
+    try {
+      const user = await loginMockUser();
+      toast.success('Welcome to the TRIX-Verse', { description: `You are now known as ${user.handle}` });
+      navigate('/katta');
+    } catch (err) {
+      toast.error('Auth Failed', { description: 'Could not connect to the network.' });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (

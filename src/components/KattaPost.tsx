@@ -26,36 +26,42 @@ const KattaPost = ({ post, onUpdate, isTrending }: Props) => {
   const user = getCurrentUser();
   const [following, setFollowing] = useState(isFollowing(post.handle));
 
-  const handleVote = (type: 'w' | 'l') => {
+  const handleVote = async (type: 'w' | 'l') => {
     if (!user) {
       toast.error('Auth Required', { description: 'You must be jacked in to vote.' });
       return;
     }
     if (voted) return; // Prevent multiple votes per session in UI
-    voteKattaPost(post.id, type);
+    
+    // Optimistic UI update
     setVoted(type);
-    onUpdate();
     if (type === 'w') {
       const el = document.getElementById(`w-btn-${post.id}`);
       el?.classList.add('animate-bounce');
       setTimeout(() => el?.classList.remove('animate-bounce'), 1000);
     }
+
+    await voteKattaPost(post.id, type);
+    onUpdate();
   };
 
-  const handleReport = () => {
-    reportKattaPost(post.id);
+  const handleReport = async () => {
+    await reportKattaPost(post.id);
     toast.success('Reported', { description: 'The squad will look into it.' });
     onUpdate();
   };
 
-  const handleFollow = () => {
+  const handleFollow = async () => {
     if (!user) {
       toast.error('Auth Required', { description: 'You must be jacked in to follow users.' });
       return;
     }
-    toggleFollow(post.handle);
+    
+    // Optimistic UI update
     setFollowing(!following);
-    toast.success(following ? `Unfollowed ${post.handle}` : `Following ${post.handle}`);
+    toast.success(!following ? `Following ${post.handle}` : `Unfollowed ${post.handle}`);
+    
+    await toggleFollow(post.handle);
     onUpdate();
   };
 

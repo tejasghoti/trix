@@ -23,7 +23,7 @@ const CommunityDetail = () => {
   };
 
   useEffect(() => {
-    refreshFeed();
+    refreshData();
   }, [id]);
 
   if (!community) {
@@ -37,7 +37,7 @@ const CommunityDetail = () => {
     );
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       toast.error('Auth Required', { description: 'Jack in to drop some tea.' });
@@ -45,10 +45,10 @@ const CommunityDetail = () => {
     }
     if (!content.trim()) return;
 
-    saveKattaPost(
+    await saveKattaPost(
       content, 
       category, 
-      `c/${community.id}`, // use areaTag field for community tag
+      `c/${community.id}`,
       undefined, 
       user.city, 
       undefined, 

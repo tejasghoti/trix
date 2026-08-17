@@ -1,4 +1,6 @@
+import { supabase } from './supabaseClient';
 import { PUNE_DATA } from './pune';
+import { getCurrentUser, generatePseudonym } from './authService';
 
 export type PostCategory = 'tea' | 'rant' | 'poll' | 'confession' | 'psa';
 
@@ -21,24 +23,45 @@ export interface KattaPost {
   communityId?: string;
 }
 
-const STORAGE_KEY = 'trix_katta_posts';
-const HANDLES_PREFIX = ['FCRoad', 'Kothrud', 'Deccan', 'Camp', 'Baner', 'Aundh', 'Viman', 'KP'];
-const HANDLES_SUFFIX = ['Ferrari', 'Katta', 'Drama', 'Ghost', 'Ninja', 'Vibe', 'King', 'Queen'];
-
-import { getCurrentUser, generatePseudonym } from './authService';
-
 export const extractHashtags = (content: string): string[] => {
   const matches = content.match(/#[a-zA-Z0-9_]+/g);
   return matches ? matches.map(tag => tag.toLowerCase()) : [];
 };
 
-export const getKattaPosts = (): KattaPost[] => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) return [];
-  return JSON.parse(data);
+// Map DB snake_case columns to camelCase object
+const mapPost = (row: any): KattaPost => ({
+  id: row.id,
+  handle: row.handle,
+  city: row.city,
+  areaTag: row.area_tag,
+  collegeTag: row.college_tag,
+  category: row.category,
+  content: row.content,
+  wCount: row.w_count,
+  lCount: row.l_count,
+  replyTo: row.reply_to,
+  threadDepth: row.thread_depth,
+  isHidden: row.is_hidden,
+  createdAt: row.created_at,
+  reportCount: row.report_count,
+  hashtags: row.hashtags,
+  communityId: row.community_id
+});
+
+export const getKattaPosts = async (): Promise<KattaPost[]> => {
+  const { data, error } = await supabase
+    .from('katta_posts')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error('Error fetching posts:', error);
+    return [];
+  }
+  return data.map(mapPost);
 };
 
-export const saveKattaPost = (
+export const saveKattaPost = async (
   content: string,
   category: PostCategory,
   areaTag: string,
@@ -47,67 +70,67 @@ export const saveKattaPost = (
   replyTo?: string,
   threadDepth: number = 0,
   communityId?: string
-): KattaPost => {
-  const posts = getKattaPosts();
+): Promise<KattaPost | null> => {
   const user = getCurrentUser();
+  const handle = user ? user.handle : generatePseudonym();
   
-  const newPost: KattaPost = {
-    id: Math.random().toString(36).substring(2, 15),
-    handle: user ? user.handle : generatePseudonym(),
-    city,
-    areaTag,
-    collegeTag,
-    category,
-    content,
-    wCount: 0,
-    lCount: 0,
-    replyTo,
-    threadDepth,
-    isHidden: false,
-    createdAt: new Date().toISOString(),
-    reportCount: 0,
-    hashtags: extractHashtags(content),
-    communityId
-  };
-  
-  posts.unshift(newPost);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-  return newPost;
-};
+  const { data, error } = await supabase
+    .from('katta_posts')
+    .insert([{
+      handle,
+      city,
+      area_tag: areaTag,
+      college_tag: collegeTag || null,
+      category,
+      content,
+      reply_to: replyTo || null,
+      thread_depth: threadDepth,
+      hashtags: extractHashtags(content),
+      community_id: communityId || null
+    }])
+    .select()
+    .single();
 
-export const voteKattaPost = (id: string, type: 'w' | 'l'): void => {
-  const posts = getKattaPosts();
-  const index = posts.findIndex(p => p.id === id);
-  if (index !== -1) {
-    if (type === 'w') posts[index].wCount += 1;
-    if (type === 'l') posts[index].lCount += 1;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+  if (error) {
+    console.error('Error saving post:', error);
+    return null;
   }
+  return mapPost(data);
 };
 
-export const reportKattaPost = (id: string): void => {
-  const posts = getKattaPosts();
-  const index = posts.findIndex(p => p.id === id);
-  if (index !== -1) {
-    posts[index].reportCount += 1;
-    if (posts[index].reportCount >= 3) {
-      posts[index].isHidden = true;
-    }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
-  }
+export const voteKattaPost = async (id: string, type: 'w' | 'l'): Promise<void> => {
+  // We need to fetch current count to increment (in a real app, use an RPC for atomic increment)
+  const { data: post } = await supabase.from('katta_posts').select('w_count, l_count').eq('id', id).single();
+  if (!post) return;
+
+  const updates = type === 'w' 
+    ? { w_count: post.w_count + 1 }
+    : { l_count: post.l_count + 1 };
+
+  await supabase.from('katta_posts').update(updates).eq('id', id);
 };
 
-// Calculate trend score: score = (w - l) / (hours_since_post + 2)^1.5
+export const reportKattaPost = async (id: string): Promise<void> => {
+  const { data: post } = await supabase.from('katta_posts').select('report_count').eq('id', id).single();
+  if (!post) return;
+
+  const newCount = post.report_count + 1;
+  await supabase.from('katta_posts').update({ 
+    report_count: newCount,
+    is_hidden: newCount >= 3
+  }).eq('id', id);
+};
+
 export const getTrendingPosts = (posts: KattaPost[]): KattaPost[] => {
   return [...posts]
-    .filter(p => !p.isHidden && !p.replyTo) // only root posts
+    .filter(p => !p.isHidden && !p.replyTo)
     .map(p => {
       const hours = (Date.now() - new Date(p.createdAt).getTime()) / (1000 * 60 * 60);
       const score = (p.wCount - p.lCount) / Math.pow((hours + 2), 1.5);
       return { ...p, score };
     })
     .sort((a, b) => b.score - a.score)
-    .slice(0, 5); // top 5
+    .slice(0, 5);
 };
 
 export const getTrendingHashtags = (posts: KattaPost[]): string[] => {
@@ -124,11 +147,5 @@ export const getTrendingHashtags = (posts: KattaPost[]): string[] => {
     .slice(0, 5);
 };
 
-// Seed some initial data if empty
-export const seedInitialKattaPosts = () => {
-  if (getKattaPosts().length === 0) {
-    saveKattaPost("did y'all feel that earthquake or was it just my neighbour's bass?", "tea", "Koregaon Park");
-    saveKattaPost("pmpml bus broke down middle of university circle. standard. avoid.", "rant", "Shivajinagar", "Pune University (SPPU)");
-    saveKattaPost("best misal in pune is kata kirr, change my mind", "poll", "Deccan Gymkhana");
-  }
-};
+// Disable local seeding for production
+export const seedInitialKattaPosts = async () => {};

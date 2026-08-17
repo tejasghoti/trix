@@ -36,8 +36,8 @@ const Katta = () => {
   const [area, setArea] = useState(PUNE_DATA.areaTags[0]);
   const [college, setCollege] = useState('');
   
-  const refreshFeed = () => {
-    const all = getKattaPosts();
+  const refreshFeed = async () => {
+    const all = await getKattaPosts();
     // Filter for current city
     const cityPosts = all.filter(p => p.city === activeCity.id);
     setPosts(cityPosts);
@@ -46,8 +46,7 @@ const Katta = () => {
   };
 
   useEffect(() => {
-    seedInitialKattaPosts();
-    refreshFeed();
+    seedInitialKattaPosts().then(() => refreshFeed());
 
     const handleCityChange = () => {
       setActiveCity(getStoredCity());
@@ -67,7 +66,7 @@ const Katta = () => {
     }
   }, [activeCity]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
       toast.error('Auth Required', { description: 'Jack in to drop some tea.' });
@@ -76,10 +75,10 @@ const Katta = () => {
     if (!content.trim()) return;
     if (content.length > 280) return;
 
-    saveKattaPost(content, category, area, college || undefined, activeCity.id);
+    await saveKattaPost(content, category, area, college || undefined, activeCity.id);
     setContent('');
     toast.success(PUNE_DATA.flavorText.postSubmitted);
-    refreshFeed();
+    await refreshFeed();
   };
 
   // Filter logic

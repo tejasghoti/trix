@@ -1,3 +1,5 @@
+import { supabase } from './supabaseClient';
+
 export interface User {
   id: string;
   handle: string; // The generated pseudonym
@@ -5,7 +7,7 @@ export interface User {
   following: string[]; // array of handles they follow
 }
 
-const AUTH_KEY = 'trix_current_user';
+const AUTH_KEY = 'trix_current_user_id';
 const HANDLES_PREFIX = ['FCRoad', 'Kothrud', 'Deccan', 'Camp', 'Baner', 'Aundh', 'Viman', 'KP'];
 const HANDLES_SUFFIX = ['Ferrari', 'Katta', 'Drama', 'Ghost', 'Ninja', 'Vibe', 'King', 'Queen'];
 
@@ -16,44 +18,95 @@ export const generatePseudonym = () => {
   return `@${p}${s}${n}`;
 };
 
+// We will keep a local memory cache of the user to avoid constant DB calls, 
+// but it should be synced when possible.
+let cachedUser: User | null = null;
+
 export const getCurrentUser = (): User | null => {
-  const data = localStorage.getItem(AUTH_KEY);
-  return data ? JSON.parse(data) : null;
+  return cachedUser;
 };
 
-export const loginMockUser = (city: string = 'pune') => {
-  // If user already exists, just return them
-  const existing = getCurrentUser();
-  if (existing) return existing;
+// Refreshes the local cache from Supabase
+export const refreshUser = async () => {
+  const userId = localStorage.getItem(AUTH_KEY);
+  if (!userId) return null;
 
-  const newUser: User = {
-    id: Math.random().toString(36).substring(2, 15),
-    handle: generatePseudonym(),
-    city,
-    following: [],
-  };
-  localStorage.setItem(AUTH_KEY, JSON.stringify(newUser));
-  return newUser;
+  const { data, error } = await supabase
+    .from('users')
+    .select('*')
+    .eq('id', userId)
+    .single();
+
+  if (error || !data) {
+    console.error("Failed to fetch user", error);
+    return null;
+  }
+
+  cachedUser = data;
+  return cachedUser;
+};
+
+export const loginMockUser = async (city: string = 'pune') => {
+  // If user already exists locally, refresh and return them
+  const existingId = localStorage.getItem(AUTH_KEY);
+  if (existingId) {
+    const user = await refreshUser();
+    if (user) return user;
+  }
+
+  // Create new user in Supabase
+  const handle = generatePseudonym();
+  
+  const { data, error } = await supabase
+    .from('users')
+    .insert([
+      { handle, city, following: [] }
+    ])
+    .select()
+    .single();
+
+  if (error || !data) {
+    console.error('Failed to create user', error);
+    throw new Error('Failed to create user');
+  }
+
+  localStorage.setItem(AUTH_KEY, data.id);
+  cachedUser = data;
+  return data as User;
 };
 
 export const logoutMockUser = () => {
   localStorage.removeItem(AUTH_KEY);
+  cachedUser = null;
 };
 
-export const toggleFollow = (handleToFollow: string) => {
-  const user = getCurrentUser();
-  if (!user) return;
+export const toggleFollow = async (handleToFollow: string) => {
+  if (!cachedUser) return;
 
-  if (user.following.includes(handleToFollow)) {
-    user.following = user.following.filter(h => h !== handleToFollow);
+  let newFollowing = [...(cachedUser.following || [])];
+  
+  if (newFollowing.includes(handleToFollow)) {
+    newFollowing = newFollowing.filter(h => h !== handleToFollow);
   } else {
-    user.following.push(handleToFollow);
+    newFollowing.push(handleToFollow);
   }
-  localStorage.setItem(AUTH_KEY, JSON.stringify(user));
+
+  // Optimistic update locally
+  cachedUser.following = newFollowing;
+
+  // Push to Supabase
+  const { error } = await supabase
+    .from('users')
+    .update({ following: newFollowing })
+    .eq('id', cachedUser.id);
+
+  if (error) {
+    console.error('Failed to update follow status', error);
+    // You could revert optimistic update here if needed
+  }
 };
 
 export const isFollowing = (handle: string): boolean => {
-  const user = getCurrentUser();
-  if (!user) return false;
-  return user.following.includes(handle);
+  if (!cachedUser || !cachedUser.following) return false;
+  return cachedUser.following.includes(handle);
 };

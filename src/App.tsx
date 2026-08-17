@@ -14,6 +14,7 @@ import Communities from "./pages/Communities";
 import CommunityDetail from "./pages/CommunityDetail";
 import Katta from "./pages/Katta";
 import Auth from "./pages/Auth";
+import { refreshUser } from "./lib/authService";
 
 const queryClient = new QueryClient();
 
@@ -28,6 +29,8 @@ const ScrollToTop = ({ children }: { children: React.ReactNode }) => {
 
 const App = () => {
   useEffect(() => {
+    refreshUser().catch(console.error);
+
     const updateCursor = (e: MouseEvent) => {
       const dot = document.getElementById("cursor-dot");
       const ring = document.getElementById("cursor-ring");
